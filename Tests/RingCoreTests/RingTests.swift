@@ -21,7 +21,15 @@ final class RingTests: XCTestCase {
     let ring = Ring([])
     XCTAssertNil(ring.sector(x: 0, y: 0))
     XCTAssertNil(ring.sector(x: 0, y: 175))
-    XCTAssertEqual(ring.sector(x: -1, y: -100), 0)
+    XCTAssertNil(ring.sector(x: 0, y: 73))
+    XCTAssertEqual(ring.sector(x: -1, y: -100), 3)
+    XCTAssertEqual(ring.sector(x: 1, y: -100), 0)
+    for dial in [ring, Ring([URL(fileURLWithPath: "a.jpg")])] {
+      for index in dial.tools.indices {
+        let radians = dial.angle(at: index) * .pi / 180
+        XCTAssertEqual(dial.sector(x: 124 * cos(radians), y: 124 * sin(radians)), index)
+      }
+    }
     XCTAssertEqual(ring.sector(x: 100, y: 0), 1)
     XCTAssertEqual(ring.sector(x: 0, y: 100), 2)
     XCTAssertEqual(ring.sector(x: -100, y: 0), 3)

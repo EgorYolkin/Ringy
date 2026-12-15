@@ -50,10 +50,24 @@ package struct Ring {
     tools = choices.filter(supported.contains)
   }
 
-  // Coordinates relative to the centre, positive Y down. Sector zero faces north.
+  // The top seam starts sector zero. Angles increase clockwise in screen coordinates.
+  package func angle(at index: Int) -> Double {
+    (Double(index) + 0.5) * 360 / Double(tools.count) - 90
+  }
+
+  package func hub(shortcut: String) -> (title: String, detail: String) {
+    guard let first = files.first else { return (kind.rawValue, shortcut) }
+    guard files.count == 1 else { return (kind.rawValue, "\(files.count) files") }
+    guard !first.hasDirectoryPath,
+      let bytes = try? first.resourceValues(forKeys: [.fileSizeKey]).fileSize
+    else { return (first.lastPathComponent, kind.rawValue) }
+    return (first.lastPathComponent,
+      ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
+  }
+
   package func sector(x: Double, y: Double) -> Int? {
-    guard !tools.isEmpty, (64...174).contains(hypot(x, y)) else { return nil }
-    let index = Int((atan2(x, -y) * Double(tools.count) / (2 * .pi)).rounded())
+    guard !tools.isEmpty, (74...174).contains(hypot(x, y)) else { return nil }
+    let index = Int(floor(atan2(x, -y) * Double(tools.count) / (2 * .pi)))
     return (index + tools.count) % tools.count
   }
 

@@ -16,10 +16,19 @@ HWND panel;
 int count, selected = -1;
 bool quick, busy, awake;
 POINT origin;
+constexpr int cx = 272, cy = 222;
+constexpr COLORREF transparent = RGB(255, 255, 254);
+wchar_t title[64], detail[64];
+
+int prepare() {
+  int total = model.prepare();
+  model.hub(reinterpret_cast<uint16_t *>(title), reinterpret_cast<uint16_t *>(detail));
+  return total;
+}
 const uint16_t *units(const wchar_t *text) { return reinterpret_cast<const uint16_t *>(text); }
 
 void hover(POINTL point) {
-  int next = model.sector(point.x - origin.x - 180, point.y - origin.y - 180);
+  int next = model.sector(point.x - origin.x - cx, point.y - origin.y - cy);
   if (next != selected) {
     selected = next;
     InvalidateRect(panel, nullptr, FALSE);
@@ -32,14 +41,14 @@ void show(POINT point, bool utilities) {
   count = 0;
   if (quick) {
     model.reset();
-    count = model.prepare();
+    count = prepare();
   }
   MONITORINFO info{sizeof(info)};
   GetMonitorInfo(MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST), &info);
   auto bounds = info.rcWork;
-  origin = {std::max(bounds.left, std::min(point.x - 180, bounds.right - 360)),
-            std::max(bounds.top, std::min(point.y - 180, bounds.bottom - 360))};
-  SetWindowPos(panel, HWND_TOPMOST, origin.x, origin.y, 360, 360, SWP_SHOWWINDOW | SWP_NOACTIVATE);
+  origin = {std::max(bounds.left, std::min(point.x - cx, bounds.right - 2*cx)),
+            std::max(bounds.top, std::min(point.y - cy, bounds.bottom - 2*cy))};
+  SetWindowPos(panel, HWND_TOPMOST, origin.x, origin.y, 2*cx, 2*cy, SWP_SHOWWINDOW | SWP_NOACTIVATE);
   InvalidateRect(panel, nullptr, FALSE);
 }
 
@@ -82,7 +91,7 @@ struct Target final : IDropTarget {
       model.add(units(path.data()));
     }
     ReleaseStgMedium(&medium);
-    count = total ? model.prepare() : 0;
+    count = total ? prepare() : 0;
     InvalidateRect(panel, nullptr, FALSE);
     return DragOver(keys, pt, effect);
   }
@@ -107,26 +116,56 @@ void paint(HDC dc) {
   using namespace Gdiplus;
   Graphics canvas(dc);
   canvas.SetSmoothingMode(SmoothingModeAntiAlias);
-  canvas.Clear(Color(23, 24, 31));
-  FontFamily family(L"Segoe UI");
-  Gdiplus::Font font(&family, 13, FontStyleBold, UnitPixel);
+  canvas.Clear(Color(255,255,254));
+  canvas.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+  FontFamily family(L"Segoe UI"), icons(L"Segoe MDL2 Assets");
+  FontFamily semibold(L"Segoe UI Semibold");
+  Gdiplus::Font small(&family, 14, FontStyleRegular, UnitPixel);
+  Gdiplus::Font large(&semibold, 20, FontStyleRegular, UnitPixel);
   StringFormat style;
   style.SetAlignment(StringAlignmentCenter);
   style.SetLineAlignment(StringAlignmentCenter);
-  SolidBrush white(Color(255,255,255)), black(Color(12,20,20));
+  style.SetFormatFlags(StringFormatFlagsNoWrap);
+  style.SetTrimming(StringTrimmingEllipsisPath);
+  SolidBrush white(Color(255,255,255)), muted(Color(168,168,168)), hub(Color(24,24,24));
+  const Color pearl(230,227,240), plum(64,41,102);
+  SolidBrush light(pearl), accent(plum), base(Color(17,17,17));
+  SolidBrush gray(Color(105,105,105)), dark(Color(24,24,24));
+  canvas.FillEllipse(&base, cx-174, cy-174, 348, 348);
+  Pen halo(Color(255,255,255), 2);
+  halo.SetLineJoin(LineJoinRound);
   for (int i = 0; i < count; ++i) {
-    float step = 360.f / count, angle = step * i - 90;
-    Pen pen(i == selected ? Color(95,236,206) : Color(47,50,62), 108);
-    canvas.DrawArc(&pen, RectF(61,61,238,238), angle - step/2 + 1, step - 2);
+    const bool active = i == selected;
+    const float step = 360.f / count, angle = model.angle(i);
+    Pen pen(active ? Color(207,189,250) : Color(43,43,43), 100);
+    canvas.DrawArc(&pen, RectF(cx-124,cy-124,248,248), angle-step/2+0.45f, step-0.9f);
+    const float radians = angle * 0.017453293f;
+    const float dx = std::cos(radians), dy = std::sin(radians);
+    wchar_t glyph = static_cast<wchar_t>(model.glyph(i));
+    GraphicsPath icon;
+    icon.AddString(&glyph, 1, &icons, FontStyleRegular, 27, PointF(cx+124*dx,cy+124*dy), &style);
+    Pen outline(active ? plum : pearl, active ? 1.2f : 0.8f);
+    outline.SetLineJoin(LineJoinRound);
+    canvas.FillPath(active ? &accent : &light, &icon);
+    canvas.DrawPath(&outline, &icon);
     wchar_t text[64]{};
     model.label(i, reinterpret_cast<uint16_t *>(text));
-    float radians = angle * 0.017453293f;
-    canvas.DrawString(text, -1, &font, PointF(180+119*std::cos(radians),180+119*std::sin(radians)),
-                      &style, i == selected ? &black : &white);
+    GraphicsPath label;
+    PointF point(cx+(std::abs(dx)>0.55f ? 226 : 202)*dx, cy+208*dy);
+    label.AddString(text, -1, active ? &family : &semibold,
+                    active ? FontStyleBold : FontStyleRegular, 16, point, &style);
+    canvas.DrawPath(&halo, &label);
+    canvas.FillPath(active ? &dark : &gray, &label);
   }
-  wchar_t title[64] = L"Drag a file";
-  if (count) model.label(selected, reinterpret_cast<uint16_t *>(title));
-  canvas.DrawString(title, -1, &font, PointF(180,180), &style, &white);
+  Pen rim(Color(77,77,77), 2);
+  canvas.FillEllipse(&hub, cx-74, cy-74, 148, 148);
+  canvas.DrawEllipse(&rim, cx-74, cy-74, 148, 148);
+  if (count) {
+    canvas.DrawString(title, -1, &small, RectF(cx-64,cy-26,128,24), &style, &muted);
+    canvas.DrawString(detail, -1, &large, RectF(cx-66,cy-2,132,30), &style, &white);
+  } else {
+    canvas.DrawString(L"Drag a file", -1, &small, PointF(cx,cy), &style, &white);
+  }
 }
 
 bool held(int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; }
@@ -222,11 +261,11 @@ int runRing(RingCallbacks callbacks) {
   cls.lpszClassName = L"RingyDial";
   cls.hCursor = LoadCursor(nullptr, IDC_ARROW);
   if (!RegisterClass(&cls)) return 3;
-  panel = CreateWindowEx(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, cls.lpszClassName, L"Ringy",
-      WS_POPUP, 0,0,360,360,nullptr,nullptr,cls.hInstance,nullptr);
+  panel = CreateWindowEx(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED, cls.lpszClassName, L"Ringy",
+      WS_POPUP, 0,0,2*cx,2*cy,nullptr,nullptr,cls.hInstance,nullptr);
   Target target;
   if (!panel || FAILED(RegisterDragDrop(panel, &target))) return 4;
-  SetWindowRgn(panel, CreateEllipticRgn(4,4,356,356), FALSE);
+  if (!SetLayeredWindowAttributes(panel, transparent, 255, LWA_COLORKEY)) return 7;
   if (!SetTimer(panel, 1, 35, nullptr)) return 5;
   tray.cbSize = sizeof(tray);
   tray.hWnd = panel;

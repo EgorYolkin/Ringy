@@ -9,6 +9,9 @@ typedef struct {
   void (*add)(const uint16_t *path);
   int (*prepare)(void);
   int (*sector)(int x, int y);
+  float (*angle)(int index);
+  uint16_t (*glyph)(int index);
+  void (*hub)(uint16_t *title, uint16_t *detail);
   void (*label)(int index, uint16_t *buffer);
   void (*execute)(int index);
 } RingCallbacks;

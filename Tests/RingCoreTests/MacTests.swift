@@ -17,7 +17,7 @@ final class MacTests: XCTestCase {
     let input = folder.appendingPathComponent("dial.png")
     let ring = Ring([input])
     let view = Dial(ring) { _ in XCTFail("Hover must not execute a tool") }
-    view.hover(NSPoint(x: 180, y: 60))
+    view.hover(NSPoint(x: view.bounds.midX + 48, y: view.bounds.midY - 115))
     XCTAssertEqual(view.selected, 0)
     let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
     view.cacheDisplay(in: view.bounds, to: bitmap)

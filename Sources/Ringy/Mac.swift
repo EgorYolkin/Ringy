@@ -8,7 +8,37 @@ private func draggedFiles(_ board: NSPasteboard) -> [URL] {
   return files.map { URL(fileURLWithPath: $0.path) }
 }
 
+extension Tool {
+  var symbol: String {
+    switch self {
+    case .jpeg: "arrow.left.arrow.right"
+    case .png: "photo"
+    case .compress: "arrow.down.circle"
+    case .resize: "arrow.down.right.and.arrow.up.left"
+    case .pdfImage: "photo.on.rectangle"
+    case .text: "doc.text"
+    case .merge: "doc.on.doc"
+    case .split: "scissors"
+    case .compact: "arrow.down.doc"
+    case .mp4: "film"
+    case .mute: "speaker.slash"
+    case .audio: "music.note"
+    case .trim: "timeline.selection"
+    case .path: "link"
+    case .name: "character.cursor.ibeam"
+    case .duplicate: "plus.square.on.square"
+    case .reveal: "folder"
+    case .awake: "bolt.fill"
+    case .clipboard: "list.clipboard"
+    case .time: "clock"
+    case .home: "house"
+    }
+  }
+}
+
 final class Dial: NSView {
+  static let frameSize = NSSize(width: 544, height: 444)
+  private let hub: (title: String, detail: String)
   let ring: Ring
   let run: (Tool) -> Void
   var selected: Int? { didSet { if oldValue != selected { needsDisplay = true } } }
@@ -17,45 +47,85 @@ final class Dial: NSView {
   init(_ ring: Ring, run: @escaping (Tool) -> Void) {
     self.ring = ring
     self.run = run
-    super.init(frame: NSRect(x: 0, y: 0, width: 360, height: 360))
+    hub = ring.hub(shortcut: "⌥⌘")
+    super.init(frame: NSRect(origin: .zero, size: Self.frameSize))
     if !ring.files.isEmpty { registerForDraggedTypes([.fileURL]) }
   }
 
   required init?(coder: NSCoder) { nil }
 
   override func draw(_ dirtyRect: NSRect) {
-    func label(_ text: String, _ point: NSPoint, active: Bool = false) {
+    let center = NSPoint(x: bounds.midX, y: bounds.midY)
+    func circle(_ radius: CGFloat) -> NSBezierPath {
+      NSBezierPath(ovalIn: NSRect(x: center.x - radius, y: center.y - radius,
+        width: 2 * radius, height: 2 * radius))
+    }
+    func label(_ text: String, at point: NSPoint, size: CGFloat, weight: NSFont.Weight,
+      color: NSColor, width: CGFloat = 110) {
       let style = NSMutableParagraphStyle()
       style.alignment = .center
       style.lineBreakMode = .byTruncatingMiddle
-      (text as NSString).draw(in: NSRect(x: point.x - 55, y: point.y - 9, width: 110, height: 19),
-        withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold),
-          .foregroundColor: active ? NSColor.black : NSColor.white, .paragraphStyle: style])
+      let base = NSFont.systemFont(ofSize: size, weight: weight)
+      let font = base.fontDescriptor.withDesign(.rounded).flatMap {
+        NSFont(descriptor: $0, size: size)
+      } ?? base
+      let height = ceil(font.ascender - font.descender + font.leading)
+      (text as NSString).draw(in: NSRect(x: point.x - width / 2, y: point.y - height / 2,
+        width: width, height: height + 2), withAttributes: [.font: font,
+          .foregroundColor: color, .paragraphStyle: style])
     }
-    NSColor(calibratedWhite: 0.08, alpha: 0.96).setFill()
-    NSBezierPath(ovalIn: bounds.insetBy(dx: 4, dy: 4)).fill()
-    let center = NSPoint(x: 180, y: 180)
+    NSColor(white: 0.065, alpha: 1).setFill()
+    circle(174).fill()
     let step = 360 / Double(ring.tools.count)
+    let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    let secondary = NSColor(white: dark ? 0.8 : 0.39, alpha: 1)
+    let lavender = NSColor(srgbRed: 0.81, green: 0.74, blue: 0.98, alpha: 1)
+    let plum = NSColor(srgbRed: 0.25, green: 0.16, blue: 0.4, alpha: 1)
+    let pearl = NSColor(srgbRed: 0.9, green: 0.89, blue: 0.94, alpha: 1)
     for (index, tool) in ring.tools.enumerated() {
-      let angle = Double(index) * step - 90
-      let arc = NSBezierPath()
-      arc.appendArc(withCenter: center, radius: 119, startAngle: angle - step / 2 + 1,
-        endAngle: angle + step / 2 - 1)
-      arc.lineWidth = 108
+      let angle = ring.angle(at: index)
       let active = selected == index
-      (active ? NSColor.systemMint : NSColor(calibratedWhite: 0.18, alpha: 1)).setStroke()
+      let arc = NSBezierPath()
+      arc.appendArc(withCenter: center, radius: 124, startAngle: angle - step / 2 + 0.45,
+        endAngle: angle + step / 2 - 0.45)
+      arc.lineWidth = 100
+      (active ? lavender : NSColor(white: 0.17, alpha: 1)).setStroke()
       arc.stroke()
-      let radians = angle * .pi / 180
-      label(tool.rawValue, NSPoint(x: 180 + 119 * cos(radians), y: 180 + 119 * sin(radians)),
-        active: active)
+      let dx = cos(angle * .pi / 180), dy = sin(angle * .pi / 180)
+      let config = NSImage.SymbolConfiguration(pointSize: 26, weight: active ? .bold : .semibold)
+        .applying(.init(paletteColors: [active ? plum : pearl]))
+      if let image = NSImage(systemSymbolName: tool.symbol, accessibilityDescription: tool.rawValue)?
+        .withSymbolConfiguration(config) {
+        let origin = NSPoint(x: center.x + 124 * dx - image.size.width / 2,
+          y: center.y + 124 * dy - image.size.height / 2)
+        image.draw(in: NSRect(origin: origin, size: image.size), from: .zero,
+          operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+      }
+      let x = center.x + 202 * dx + (abs(dx) > 0.55 ? 24 * dx : 0)
+      NSGraphicsContext.saveGraphicsState()
+      let halo = NSShadow()
+      halo.shadowColor = .textBackgroundColor
+      halo.shadowBlurRadius = 3
+      halo.shadowOffset = .zero
+      halo.set()
+      label(tool.rawValue, at: NSPoint(x: x, y: center.y + 208 * dy), size: 16,
+        weight: active ? .bold : .medium, color: active ? .labelColor : secondary)
+      NSGraphicsContext.restoreGraphicsState()
     }
-    label(selected.map { ring.tools[$0].rawValue } ?? ring.kind.rawValue, NSPoint(x: 180, y: 170))
-    let detail = ring.files.count == 1 ? ring.files[0].lastPathComponent : "\(ring.files.count) files"
-    label(ring.files.isEmpty ? "⌥ ⌘" : detail, NSPoint(x: 180, y: 191))
+    let disc = circle(74)
+    NSColor(white: 0.095, alpha: 1).setFill()
+    disc.fill()
+    NSColor(white: 0.3, alpha: 1).setStroke()
+    disc.lineWidth = 2
+    disc.stroke()
+    label(hub.title, at: NSPoint(x: center.x, y: center.y - 14), size: 14,
+      weight: .regular, color: NSColor(white: 0.7, alpha: 1), width: 128)
+    label(hub.detail, at: NSPoint(x: center.x, y: center.y + 12), size: 20,
+      weight: .semibold, color: .white, width: 132)
   }
 
   func hover(_ point: NSPoint) {
-    selected = ring.sector(x: point.x - 180, y: point.y - 180)
+    selected = ring.sector(x: point.x - bounds.midX, y: point.y - bounds.midY)
   }
 
   override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
@@ -94,7 +164,7 @@ final class MacApp: NSObject, NSApplicationDelegate {
   }
 
   private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-  private let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 360),
+  private let panel = NSPanel(contentRect: NSRect(origin: .zero, size: Dial.frameSize),
     styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
   private var previous = NSPasteboard(name: .drag).changeCount
   private var chord = false
@@ -162,8 +232,9 @@ final class MacApp: NSObject, NSApplicationDelegate {
     let point = NSEvent.mouseLocation
     guard let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) else { return }
     let rect = screen.visibleFrame
-    panel.setFrameOrigin(NSPoint(x: max(rect.minX, min(point.x - 180, rect.maxX - 360)),
-      y: max(rect.minY, min(point.y - 180, rect.maxY - 360))))
+    let size = Dial.frameSize
+    panel.setFrameOrigin(NSPoint(x: max(rect.minX, min(point.x - size.width / 2, rect.maxX - size.width)),
+      y: max(rect.minY, min(point.y - size.height / 2, rect.maxY - size.height))))
     panel.contentView = Dial(ring) { [weak self] tool in
       self?.panel.orderOut(nil)
       DispatchQueue.main.async { self?.execute(tool, ring: ring) }

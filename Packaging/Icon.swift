@@ -17,18 +17,18 @@ for size in [16, 32, 128, 256, 512] {
     let blue = NSColor(srgbRed: 0.21, green: 0.23, blue: 0.40, alpha: 1)
     let night = NSColor(srgbRed: 0.04, green: 0.05, blue: 0.12, alpha: 1)
     NSGradient(starting: blue, ending: night)?.draw(in: tile, angle: -70)
-    let mint = NSColor(srgbRed: 0.32, green: 0.97, blue: 0.79, alpha: 1)
+    let accent = NSColor(srgbRed: 0.81, green: 0.74, blue: 0.98, alpha: 1)
     for index in 0..<6 {
       let arc = NSBezierPath()
       let start = CGFloat(index * 60) + 10
       arc.appendArc(withCenter: NSPoint(x: 256, y: 256), radius: index == 0 ? 154 : 136,
         startAngle: start, endAngle: start + 40)
-      arc.lineWidth = 46
+      arc.lineWidth = 52
       arc.lineCapStyle = .round
-      (index == 0 ? mint : NSColor.white.withAlphaComponent(0.94 - CGFloat(index) * 0.09)).setStroke()
+      (index == 0 ? accent : NSColor.white.withAlphaComponent(0.94 - CGFloat(index) * 0.09)).setStroke()
       arc.stroke()
     }
-    mint.setFill()
+    accent.setFill()
     NSBezierPath(ovalIn: NSRect(x: 219, y: 219, width: 74, height: 74)).fill()
     NSGraphicsContext.restoreGraphicsState()
     let name = "icon_\(size)x\(size)" + (scale == 2 ? "@2x" : "") + ".png"
