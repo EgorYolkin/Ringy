@@ -6,14 +6,41 @@ import RingCore
 import XCTest
 
 final class MacTests: XCTestCase {
-  @MainActor
-  func testDialAndExports() throws {
-    _ = NSApplication.shared
+  private func makeFolder() throws -> URL {
     let manager = FileManager.default
     let folder = URL(fileURLWithPath: manager.currentDirectoryPath)
       .appendingPathComponent(UUID().uuidString)
     try manager.createDirectory(at: folder, withIntermediateDirectories: true)
-    defer { try? manager.removeItem(at: folder) }
+    addTeardownBlock { try manager.removeItem(at: folder) }
+
+    return folder
+  }
+
+  @MainActor
+  func testFirstPagePNGContainsPageContent() throws {
+    let input = try makeFolder().appendingPathComponent("red.pdf")
+    let pdf = PDFDocument()
+    let image = NSImage(size: NSSize(width: 80, height: 40), flipped: false) { rect in
+      NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1).setFill()
+      rect.fill()
+      return true
+    }
+    pdf.insert(try XCTUnwrap(PDFPage(image: image)), at: 0)
+    XCTAssertTrue(pdf.write(to: input))
+
+    let output = try XCTUnwrap(Ring([input]).process(.pdfImage).first)
+    let bitmap = try XCTUnwrap(NSBitmapImageRep(data: Data(contentsOf: output)))
+    let color = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?
+      .usingColorSpace(.sRGB))
+    // Color profiles can change the components. A blank or grayscale PNG must fail.
+    XCTAssertGreaterThan(color.redComponent, max(color.greenComponent, color.blueComponent) + 0.5)
+    XCTAssertGreaterThan(color.alphaComponent, 0.9)
+  }
+
+  @MainActor
+  func testDialAndExports() throws {
+    _ = NSApplication.shared
+    let folder = try makeFolder()
     let input = folder.appendingPathComponent("dial.png")
     let ring = Ring([input])
     let view = Dial(ring) { _ in XCTFail("Hover must not execute a tool") }

@@ -49,11 +49,15 @@ func convert(_ file: URL, to target: URL, tool: Tool) throws {
   }
   let image: CGImage
   if tool == .pdfImage {
-    guard let page = try document(file).page(at: 0),
-      let bitmap = page.thumbnail(of: NSSize(width: 1800, height: 1800), for: .cropBox)
-        .cgImage(forProposedRect: nil, context: nil, hints: nil)
-    else { throw ProcessingError("Cannot render page") }
-    image = bitmap
+    // PDFPage only weakly references its document. Keep it alive through rasterization.
+    image = try withExtendedLifetime(document(file)) { pdf in
+      guard let page = pdf.page(at: 0),
+        let bitmap = page.thumbnail(of: NSSize(width: 1800, height: 1800), for: .cropBox)
+          .cgImage(forProposedRect: nil, context: nil, hints: nil)
+      else { throw ProcessingError("Cannot render page") }
+
+      return bitmap
+    }
   } else {
     guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
       let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
