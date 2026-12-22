@@ -22,6 +22,7 @@ extension Tool {
     case .name: "character.cursor.ibeam"
     case .duplicate: "plus.square.on.square"
     case .reveal: "folder"
+    case .airDrop: "square.and.arrow.up"
     case .awake: "bolt.fill"
     case .clipboard: "list.clipboard"
     case .time: "clock"
@@ -44,6 +45,7 @@ private extension Ring.Kind {
 }
 
 struct DialFace: View {
+  private static let airDropIcon = NSSharingService(named: .sendViaAirDrop)?.image
   private let ring: Ring
   private let hub: (title: String, detail: String)
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -86,10 +88,19 @@ struct DialFace: View {
     let tool = ring.tools[index]
     let compact = ring.tools.count > 6
     return VStack(spacing: 6) {
-      Image(systemName: tool.symbol)
-        .font(.system(size: (compact ? 25 : 29) + (active ? 3 : 0),
-          weight: active ? .bold : .medium))
-        .frame(height: compact ? 30 : 34)
+      Group {
+        if tool == .airDrop, let icon = Self.airDropIcon {
+          Image(nsImage: icon)
+            .resizable()
+            .scaledToFit()
+            .frame(width: active ? 42 : 38, height: active ? 42 : 38)
+        } else {
+          Image(systemName: tool.symbol)
+            .font(.system(size: (compact ? 25 : 29) + (active ? 3 : 0),
+              weight: active ? .bold : .medium))
+        }
+      }
+      .frame(height: compact ? 30 : 34)
       Text(tool.rawValue)
         .font(.system(size: compact ? 14 : 16, weight: active ? .bold : .semibold,
           design: .rounded))

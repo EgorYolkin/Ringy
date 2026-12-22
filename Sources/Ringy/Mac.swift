@@ -3,7 +3,7 @@ import AppKit
 import RingCore
 
 @main
-final class MacApp: NSObject, NSApplicationDelegate {
+final class MacApp: NSObject, NSApplicationDelegate, NSSharingServiceDelegate {
   static func main() {
     let app = NSApplication.shared
     let delegate = MacApp()
@@ -18,6 +18,8 @@ final class MacApp: NSObject, NSApplicationDelegate {
   private var previous = NSPasteboard(name: .drag).changeCount
   private var chord = false
   private var awake: NSObjectProtocol?
+  private lazy var airDrop = NSSharingService(named: .sendViaAirDrop)
+  private var sharing = false
   private var generation = 0
   private let queue = DispatchQueue(label: "Ringy.Export")
 
@@ -73,10 +75,14 @@ final class MacApp: NSObject, NSApplicationDelegate {
     let files = draggedFiles(board)
     guard !files.isEmpty else { return }
     previous = board.changeCount
-    show(Ring(files))
+    var supported = Set(Tool.allCases)
+    if airDrop?.canPerform(withItems: files) != true { supported.remove(.airDrop) }
+    show(Ring(files, supported: supported))
   }
 
   private func show(_ ring: Ring) {
+    guard !sharing else { return }
+
     generation += 1
     let point = NSEvent.mouseLocation
     guard let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) else { return }
@@ -99,6 +105,19 @@ final class MacApp: NSObject, NSApplicationDelegate {
     alert.runModal()
   }
 
+  func sharingService(_ sharingService: NSSharingService, didShareItems items: [Any]) {
+    sharing = false
+  }
+
+  func sharingService(
+    _ sharingService: NSSharingService, didFailToShareItems items: [Any], error: Error
+  ) {
+    sharing = false
+    guard (error as? CocoaError)?.code != .userCancelled else { return }
+
+    report("AirDrop couldn’t share these items. Check availability and try again.")
+  }
+
   private func execute(_ tool: Tool, ring: Ring) {
     func copy(_ text: String) {
       NSPasteboard.general.clearContents()
@@ -118,6 +137,16 @@ final class MacApp: NSObject, NSApplicationDelegate {
     case .clipboard: report(NSPasteboard.general.string(forType: .string) ?? "No text")
     case .home: NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser)
     case .reveal: NSWorkspace.shared.activateFileViewerSelecting(ring.files)
+    case .airDrop:
+      guard let airDrop, airDrop.canPerform(withItems: ring.files) else {
+        report("AirDrop is unavailable for this selection.")
+        return
+      }
+
+      sharing = true
+      airDrop.delegate = self
+      NSApp.activate()
+      airDrop.perform(withItems: ring.files)
     default:
       status.button?.title = "◎ Working…"
       queue.async {

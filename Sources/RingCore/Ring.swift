@@ -5,6 +5,9 @@ package enum Tool: String, CaseIterable {
   case pdfImage = "Page 1 PNG", text = "PDF text", merge = "Merge", split = "Split"
   case compact = "Small PDF", mp4 = "MP4", mute = "Mute", audio = "M4A", trim = "First 10s"
   case path = "Path", name = "Name", duplicate = "Duplicate", reveal = "Show"
+  #if os(macOS)
+  case airDrop = "AirDrop"
+  #endif
   case awake = "Awake", clipboard = "Clipboard", time = "Copy time", home = "Home"
 }
 
@@ -46,6 +49,9 @@ package struct Ring {
     if !files.isEmpty {
       choices += [.path, .name, .reveal]
       if !files.contains(where: { $0.hasDirectoryPath }) { choices.append(.duplicate) }
+      #if os(macOS)
+      choices.append(.airDrop)
+      #endif
     }
     tools = choices.filter(supported.contains)
   }

@@ -5,13 +5,35 @@ import RingCore
 import XCTest
 
 final class DialTests: XCTestCase {
+  func testAirDropRequiresFilesAndServiceSupport() {
+    let pdf = URL(fileURLWithPath: "sample.pdf")
+    let image = URL(fileURLWithPath: "sample.HEIC")
+    let folder = URL(fileURLWithPath: "folder", isDirectory: true)
+    let unavailable = Set(Tool.allCases).subtracting([.airDrop])
+    XCTAssertFalse(Ring([]).tools.contains(.airDrop))
+    for selection in [[image], [pdf], [folder], [image, pdf], [pdf, folder]] {
+      let ring = Ring(selection)
+      XCTAssertEqual(ring.tools.last, .airDrop)
+      XCTAssertEqual(ring.files, selection)
+      XCTAssertEqual(Ring(selection, supported: unavailable).tools, Array(ring.tools.dropLast()))
+      XCTAssertNil(ring.selectionText(.airDrop))
+      XCTAssertThrowsError(try ring.process(.airDrop))
+    }
+    XCTAssertFalse(Ring([folder, pdf]).tools.contains(.duplicate))
+  }
+
   @MainActor
   func testLabelsMatchTheirDropTargets() {
     _ = NSApplication.shared
     let pdf = URL(fileURLWithPath: "sample.pdf")
     let folder = URL(fileURLWithPath: "folder", isDirectory: true)
     let audio = URL(fileURLWithPath: "sample.m4a")
-    for ring in [Ring([]), Ring([folder]), Ring([pdf, pdf]), Ring([audio]), Ring([pdf])] {
+    let noSharing = Set(Tool.allCases).subtracting([.airDrop])
+    let rings = [
+      Ring([]), Ring([folder]), Ring([pdf, pdf]), Ring([audio]), Ring([pdf]),
+      Ring([folder], supported: noSharing), Ring([pdf], supported: noSharing),
+    ]
+    for ring in rings {
       let dial = Dial(ring) { _ in XCTFail("Hover must not perform an action") }
       let center = NSPoint(x: dial.bounds.midX, y: dial.bounds.midY)
       for index in ring.tools.indices {
