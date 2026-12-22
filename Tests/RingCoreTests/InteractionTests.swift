@@ -55,7 +55,7 @@ final class InteractionTests: XCTestCase {
     XCTAssertFalse(dial.performDragOperation(drag))
 
     let index = try XCTUnwrap(ring.tools.firstIndex(of: .airDrop))
-    let offset = DialSector(ring: ring, index: index).labelOffset
+    let offset = DialTarget(ring: ring, index: index).offset
     let point = NSPoint(x: center.x + offset.width, y: center.y + offset.height)
     drag.draggingLocation = dial.convert(point, to: nil)
     drag.draggingSourceOperationMask = .move
