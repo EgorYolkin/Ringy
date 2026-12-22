@@ -52,6 +52,63 @@ final class InteractionTests: XCTestCase {
   }
 
   @MainActor
+  func testRepeatJPEGDropAndCancelInCenter() throws {
+    _ = NSApplication.shared
+    let manager = FileManager.default
+    let folder = URL(fileURLWithPath: manager.currentDirectoryPath)
+      .appendingPathComponent(UUID().uuidString)
+    try manager.createDirectory(at: folder, withIntermediateDirectories: false)
+    defer { try? manager.removeItem(at: folder) }
+    let source = folder.appendingPathComponent("Sample.png")
+    let image = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { rect in
+      NSColor.blue.setFill()
+      rect.fill()
+      return true
+    }
+    let bitmap = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(image.tiffRepresentation)))
+    let original = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+    try original.write(to: source)
+
+    let ring = Ring([source])
+    let jpeg = try XCTUnwrap(ring.tools.firstIndex(of: .jpeg))
+    let target = DialTarget(ring: ring, index: jpeg).offset
+    var results: [URL] = []
+    let dial = Dial(ring) { tool in
+      XCTAssertEqual(tool, .jpeg)
+      do { results += try ring.process(tool) }
+      catch { XCTFail("JPEG export failed") }
+    }
+    let panel = NSPanel(contentRect: dial.bounds, styleMask: [.borderless, .nonactivatingPanel],
+      backing: .buffered, defer: false)
+    panel.contentView = dial
+    let center = NSPoint(x: dial.bounds.midX, y: dial.bounds.midY)
+    for cancel in [false, false, true] {
+      let drag = FileDrag()
+      defer { drag.draggingPasteboard.releaseGlobally() }
+      XCTAssertTrue(drag.draggingPasteboard.writeObjects([source as NSURL]))
+      drag.draggingLocation = dial.convert(center, to: nil)
+      XCTAssertEqual(dial.draggingEntered(drag), [])
+      let button = NSPoint(x: center.x + target.width, y: center.y + target.height)
+      drag.draggingLocation = dial.convert(button, to: nil)
+      XCTAssertEqual(dial.draggingUpdated(drag), .copy)
+      XCTAssertEqual(dial.selected, jpeg)
+      if cancel { drag.draggingLocation = dial.convert(center, to: nil) }
+      XCTAssertEqual(dial.performDragOperation(drag), !cancel)
+      dial.draggingEnded(drag)
+      XCTAssertNil(dial.selected)
+    }
+
+    XCTAssertEqual(results.map(\.lastPathComponent), ["Sample JPEG.jpg", "Sample JPEG 2.jpg"])
+    for result in results {
+      let decoded = try XCTUnwrap(NSBitmapImageRep(data: Data(contentsOf: result)))
+      XCTAssertEqual(decoded.pixelsWide, bitmap.pixelsWide)
+      XCTAssertEqual(decoded.pixelsHigh, bitmap.pixelsHigh)
+    }
+    XCTAssertEqual(try Data(contentsOf: source), original)
+    XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path).count, 3)
+  }
+
+  @MainActor
   func testFileDropValidatesLocationSourceAndFiles() throws {
     _ = NSApplication.shared
     let file = URL(fileURLWithPath: "sample.png").absoluteURL
