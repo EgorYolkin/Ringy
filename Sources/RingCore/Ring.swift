@@ -65,8 +65,8 @@ package struct Ring {
       ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
   }
 
-  package func sector(x: Double, y: Double) -> Int? {
-    guard !tools.isEmpty, (74...174).contains(hypot(x, y)) else { return nil }
+  package func sector(x: Double, y: Double, radii: ClosedRange<Double> = 74...174) -> Int? {
+    guard !tools.isEmpty, radii.contains(hypot(x, y)) else { return nil }
     let index = Int(floor(atan2(x, -y) * Double(tools.count) / (2 * .pi)))
     return (index + tools.count) % tools.count
   }
