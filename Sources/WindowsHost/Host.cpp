@@ -120,8 +120,8 @@ void paint(HDC dc) {
   canvas.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
   FontFamily family(L"Segoe UI"), icons(L"Segoe MDL2 Assets");
   FontFamily semibold(L"Segoe UI Semibold");
-  Gdiplus::Font small(&family, 14, FontStyleRegular, UnitPixel);
-  Gdiplus::Font large(&semibold, 20, FontStyleRegular, UnitPixel);
+  Gdiplus::Font titleFont(&family, 14, FontStyleRegular, UnitPixel);
+  Gdiplus::Font detailFont(&semibold, 20, FontStyleRegular, UnitPixel);
   StringFormat style;
   style.SetAlignment(StringAlignmentCenter);
   style.SetLineAlignment(StringAlignmentCenter);
@@ -161,10 +161,10 @@ void paint(HDC dc) {
   canvas.FillEllipse(&hub, cx-74, cy-74, 148, 148);
   canvas.DrawEllipse(&rim, cx-74, cy-74, 148, 148);
   if (count) {
-    canvas.DrawString(title, -1, &small, RectF(cx-64,cy-26,128,24), &style, &muted);
-    canvas.DrawString(detail, -1, &large, RectF(cx-66,cy-2,132,30), &style, &white);
+    canvas.DrawString(title, -1, &titleFont, RectF(cx-64,cy-26,128,24), &style, &muted);
+    canvas.DrawString(detail, -1, &detailFont, RectF(cx-66,cy-2,132,30), &style, &white);
   } else {
-    canvas.DrawString(L"Drag a file", -1, &small, PointF(cx,cy), &style, &white);
+    canvas.DrawString(L"Drag a file", -1, &titleFont, PointF(cx,cy), &style, &white);
   }
 }
 
