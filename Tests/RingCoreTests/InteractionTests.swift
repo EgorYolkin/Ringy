@@ -5,6 +5,21 @@ import RingCore
 import XCTest
 
 final class InteractionTests: XCTestCase {
+  func testMenuWaitsForAllExportsAndRestoresAwake() {
+    var status = MenuStatus()
+    XCTAssertEqual(status.title, "Ringy")
+    status.pendingExports += 1
+    status.pendingExports += 1
+    status.wakeActivity = NSObject()
+    XCTAssertEqual(status.title, "Working…")
+    status.pendingExports -= 1
+    XCTAssertEqual(status.title, "Working…")
+    status.pendingExports -= 1
+    XCTAssertEqual(status.title, "Awake")
+    status.wakeActivity = nil
+    XCTAssertEqual(status.title, "Ringy")
+  }
+
   func testShortcutDoesNotReopenAfterClickOrDrag() {
     var shortcut = QuickToolsShortcut()
     let keys: NSEvent.ModifierFlags = [.option, .command]

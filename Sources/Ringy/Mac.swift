@@ -13,6 +13,21 @@ struct QuickToolsShortcut {
   }
 }
 
+struct MenuStatus {
+  var pendingExports = 0
+  var wakeActivity: NSObjectProtocol?
+
+  var title: String {
+    if pendingExports > 0 { return "Working…" }
+    return wakeActivity == nil ? "Ringy" : "Awake"
+  }
+
+  var symbol: String {
+    if pendingExports > 0 { return "hourglass" }
+    return wakeActivity == nil ? "circle.hexagongrid" : "bolt.fill"
+  }
+}
+
 @main
 final class MacApp: NSObject, NSApplicationDelegate, NSSharingServiceDelegate {
   static func main() {
@@ -28,14 +43,22 @@ final class MacApp: NSObject, NSApplicationDelegate, NSSharingServiceDelegate {
     styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
   private var previous = NSPasteboard(name: .drag).changeCount
   private var shortcut = QuickToolsShortcut()
-  private var awake: NSObjectProtocol?
+  private var menuStatus = MenuStatus() {
+    didSet { updateStatus() }
+  }
   private lazy var airDrop = NSSharingService(named: .sendViaAirDrop)
   private var sharing = false
   private var releaseTime: TimeInterval?
   private let queue = DispatchQueue(label: "Ringy.Export")
 
+  private func updateStatus() {
+    status.button?.title = menuStatus.title
+    status.button?.image = NSImage(systemSymbolName: menuStatus.symbol, accessibilityDescription: nil)
+    status.button?.imagePosition = .imageLeading
+  }
+
   func applicationDidFinishLaunching(_ notification: Notification) {
-    status.button?.title = "◎ Ringy"
+    updateStatus()
     status.button?.toolTip = "Drag a file + Option · Quick Tools: Option + Command"
     let menu = NSMenu()
     menu.addItem(withTitle: "Quick Tools", action: #selector(quick), keyEquivalent: "").target = self
@@ -130,19 +153,20 @@ final class MacApp: NSObject, NSApplicationDelegate, NSSharingServiceDelegate {
   private func execute(_ tool: Tool, ring: Ring) {
     func copy(_ text: String) {
       NSPasteboard.general.clearContents()
-      NSPasteboard.general.setString(text, forType: .string)
+      if !NSPasteboard.general.setString(text, forType: .string) {
+        report("Couldn’t copy the text to the clipboard.")
+      }
     }
     if let text = ring.selectionText(tool) { copy(text); return }
     switch tool {
     case .awake:
-      if let awake {
+      if let awake = menuStatus.wakeActivity {
         ProcessInfo.processInfo.endActivity(awake)
-        self.awake = nil
+        menuStatus.wakeActivity = nil
       } else {
-        awake = ProcessInfo.processInfo.beginActivity(options: .idleSystemSleepDisabled,
-          reason: "Ringy Keep Awake")
+        menuStatus.wakeActivity = ProcessInfo.processInfo.beginActivity(
+          options: .idleSystemSleepDisabled, reason: "Ringy Keep Awake")
       }
-      status.button?.title = awake == nil ? "◎ Ringy" : "◎ Awake"
     case .clipboard: report(NSPasteboard.general.string(forType: .string) ?? "No text")
     case .home: NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser)
     case .reveal: NSWorkspace.shared.activateFileViewerSelecting(ring.files)
@@ -157,8 +181,9 @@ final class MacApp: NSObject, NSApplicationDelegate, NSSharingServiceDelegate {
       NSApp.activate()
       airDrop.perform(withItems: ring.files)
     default:
-      status.button?.title = "◎ Working…"
+      menuStatus.pendingExports += 1
       queue.async {
+        defer { DispatchQueue.main.async { self.menuStatus.pendingExports -= 1 } }
         do {
           if tool == .text, let file = ring.files.first {
             guard let text = try document(file).string, !text.isEmpty else {
@@ -170,7 +195,6 @@ final class MacApp: NSObject, NSApplicationDelegate, NSSharingServiceDelegate {
             DispatchQueue.main.async { NSWorkspace.shared.activateFileViewerSelecting(results) }
           }
         } catch { DispatchQueue.main.async { self.report(error.localizedDescription) } }
-        DispatchQueue.main.async { self.status.button?.title = self.awake == nil ? "◎ Ringy" : "◎ Awake" }
       }
     }
   }
