@@ -49,8 +49,10 @@ struct DialFace: View {
   private let ring: Ring
   private let hub: (title: String, detail: String)
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var appeared = false
   let targets: [DialSector]
   var selected: Int?
+  var isDismissing = false
 
   init(ring: Ring) {
     self.ring = ring
@@ -59,6 +61,15 @@ struct DialFace: View {
   }
 
   var body: some View {
+    let expanded = appeared && !isDismissing
+    return surface
+      .scaleEffect(reduceMotion || expanded ? 1 : 0.95)
+      .animation(reduceMotion ? nil : .smooth(duration: isDismissing ? 0.19 : 0.32), value: expanded)
+      .onAppear { appeared = true }
+  }
+
+  @ViewBuilder
+  private var surface: some View {
     #if compiler(>=6.2)
     if #available(macOS 26.0, *) {
       GlassEffectContainer(spacing: 9) { items }
@@ -110,10 +121,12 @@ struct DialFace: View {
           design: .rounded))
         .lineLimit(1)
     }
+    .contentTransition(.interpolate)
     .offset(sector.labelOffset)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .modifier(DialSurface(shape: sector, selected: active))
-    .animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.28)) { view in
+    .modifier(DialSurface(shape: sector, highlight: active ? 1 : 0))
+    .animation(reduceMotion ? nil : .easeInOut(duration: 0.19), value: active)
+    .animation(reduceMotion ? nil : .smooth(duration: 0.32)) { view in
       view.offset(active && !reduceMotion ? sector.lift : .zero)
     }
     .accessibilityElement(children: .combine)
@@ -145,21 +158,28 @@ struct DialFace: View {
   }
 }
 
-private struct DialSurface<S: Shape>: ViewModifier {
+private struct DialSurface<S: Shape>: ViewModifier, Animatable {
   let shape: S
-  var selected = false
+  var highlight: Double = 0
   @Environment(\.self) private var environment
+
+  var animatableData: Double {
+    get { highlight }
+    set { highlight = newValue }
+  }
 
   func body(content: Content) -> some View {
     let colors = DialSelection(accent: Color.accentColor.resolve(in: environment))
+    // Switch the ink as the fill crosses over. Fading the text through gray loses contrast.
+    let accentLabel = highlight >= (environment.colorScheme == .light ? 0.8 : 0.45)
     let label = content
-      .foregroundStyle(selected ? colors.foreground : Color.primary)
+      .foregroundStyle(accentLabel ? colors.foreground : Color.primary)
       // The panel never becomes key while dragging. macOS desaturates a glass tint in this case.
-      .background(selected ? colors.background : Color.clear, in: shape)
+      .background(colors.background.opacity(highlight), in: shape)
     if environment.accessibilityReduceTransparency || environment.colorSchemeContrast == .increased {
       label
         .background(Color(nsColor: .windowBackgroundColor), in: shape)
-        .overlay(shape.stroke(.primary, lineWidth: selected ? 2 : 1))
+        .overlay(shape.stroke(.primary, lineWidth: 1 + highlight))
     } else {
       translucent(label)
     }
@@ -172,11 +192,11 @@ private struct DialSurface<S: Shape>: ViewModifier {
       let backing = environment.colorScheme == .light
         ? Color.white.opacity(0.46) : Color.black.opacity(0.58)
       let edge = LinearGradient(
-        colors: [.white.opacity(0.95), .white.opacity(selected ? 0.62 : 0.27),
-          .white.opacity(selected ? 0.4 : 0.12), .white.opacity(0.68)],
+        colors: [.white.opacity(0.95), .white.opacity(0.27 + 0.35 * highlight),
+          .white.opacity(0.12 + 0.28 * highlight), .white.opacity(0.68)],
         startPoint: .top, endPoint: .bottom)
       content
-        .overlay(shape.stroke(edge, lineWidth: selected ? 2 : 1))
+        .overlay(shape.stroke(edge, lineWidth: 1 + highlight))
         .glassEffect(.clear.interactive(), in: shape)
         .background(backing, in: shape)
     } else {
@@ -190,8 +210,8 @@ private struct DialSurface<S: Shape>: ViewModifier {
   private func material(_ content: some View) -> some View {
     content
       .background(.regularMaterial, in: shape)
-      .overlay(shape.stroke(selected ? .white : .primary.opacity(0.25),
-        lineWidth: selected ? 2 : 1))
+      .overlay(shape.stroke(.primary.opacity(0.25 * (1 - highlight)), lineWidth: 1))
+      .overlay(shape.stroke(.white.opacity(highlight), lineWidth: 1 + highlight))
   }
 }
 

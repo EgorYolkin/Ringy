@@ -127,6 +127,34 @@ final class DialTests: XCTestCase {
   }
 
   @MainActor
+  func testReopeningDuringDismissalKeepsTheNewDialVisible() async throws {
+    _ = NSApplication.shared
+    let frame = NSRect(origin: NSPoint(x: -20_000, y: -20_000), size: Dial.frameSize)
+    let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
+      backing: .buffered, defer: false)
+    panel.hidesOnDeactivate = false
+    defer { panel.orderOut(nil) }
+
+    let first = Dial(Ring([])) { _ in XCTFail("Dismissal must not invoke a tool") }
+    first.present(in: panel)
+    XCTAssertTrue(Dial.active(in: panel) === first)
+    try await Task.sleep(nanoseconds: 80_000_000)
+    first.dismiss()
+    XCTAssertNil(Dial.active(in: panel))
+    XCTAssertTrue(panel.ignoresMouseEvents)
+
+    let next = Dial(Ring([])) { _ in XCTFail("Reopening must not invoke a tool") }
+    next.present(in: panel)
+    XCTAssertFalse(panel.ignoresMouseEvents)
+    try await Task.sleep(nanoseconds: 500_000_000)
+    // Keep the first view alive so its completion handler sees the replacement.
+    withExtendedLifetime(first) {
+      XCTAssertTrue(Dial.active(in: panel) === next)
+      XCTAssertEqual(panel.alphaValue, 1, accuracy: 0.01)
+    }
+  }
+
+  @MainActor
   func testQuickToolsReceivesFirstClickThroughGlass() throws {
     _ = NSApplication.shared
     var actions: [Tool] = []
