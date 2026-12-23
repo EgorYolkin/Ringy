@@ -71,7 +71,7 @@ final class InteractionTests: XCTestCase {
 
     let ring = Ring([source])
     let jpeg = try XCTUnwrap(ring.tools.firstIndex(of: .jpeg))
-    let target = DialTarget(ring: ring, index: jpeg).offset
+    let target = DialSector(ring: ring, index: jpeg).labelOffset
     var results: [URL] = []
     let dial = Dial(ring) { tool in
       XCTAssertEqual(tool, .jpeg)
@@ -127,7 +127,7 @@ final class InteractionTests: XCTestCase {
     XCTAssertFalse(dial.performDragOperation(drag))
 
     let index = try XCTUnwrap(ring.tools.firstIndex(of: .airDrop))
-    let offset = DialTarget(ring: ring, index: index).offset
+    let offset = DialSector(ring: ring, index: index).labelOffset
     let point = NSPoint(x: center.x + offset.width, y: center.y + offset.height)
     drag.draggingLocation = dial.convert(point, to: nil)
     drag.draggingSourceOperationMask = .move

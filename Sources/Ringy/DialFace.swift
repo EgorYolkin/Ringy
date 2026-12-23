@@ -31,27 +31,38 @@ extension Tool {
   }
 }
 
+private extension Ring.Kind {
+  var symbol: String {
+    switch self {
+    case .image: "photo.on.rectangle.angled"
+    case .pdf: "doc.richtext"
+    case .video: "film"
+    case .audio: "waveform"
+    case .files: "doc"
+    case .utilities: "command"
+    }
+  }
+}
+
 struct DialFace: View {
   private static let airDropIcon = NSSharingService(named: .sendViaAirDrop)?.image
   private let ring: Ring
   private let hub: (title: String, detail: String)
-  private let fileIcon: NSImage?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  let targets: [DialTarget]
+  let targets: [DialSector]
   var selected: Int?
 
   init(ring: Ring) {
     self.ring = ring
-    targets = ring.tools.indices.map { DialTarget(ring: ring, index: $0) }
+    targets = ring.tools.indices.map { DialSector(ring: ring, index: $0) }
     hub = ring.hub(shortcut: "⌥ ⌘")
-    fileIcon = ring.files.count == 1 ? NSWorkspace.shared.icon(forFile: ring.files[0].path) : nil
   }
 
   var body: some View {
     #if compiler(>=6.2)
     if #available(macOS 26.0, *) {
-      GlassEffectContainer(spacing: 12) { items }
-        .shadow(color: .black.opacity(0.25), radius: 8, y: 5)
+      GlassEffectContainer(spacing: 9) { items }
+        .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
     } else {
       items
     }
@@ -66,41 +77,44 @@ struct DialFace: View {
         action(at: index)
       }
       hubLabel
-        .frame(width: 136)
-        .frame(width: 170, height: 170)
-        .modifier(DialSurface())
+        .frame(width: 134)
+        .frame(width: 156, height: 156)
+        .modifier(DialSurface(shape: Circle()))
         .accessibilityElement(children: .combine)
     }
   }
 
   private func action(at index: Int) -> some View {
-    let target = targets[index]
+    let sector = targets[index]
     let active = selected == index
     let tool = ring.tools[index]
-    return VStack(spacing: 4) {
+    let compact = ring.tools.count > 6
+    return VStack(spacing: 6) {
       Group {
         if tool == .airDrop, let icon = Self.airDropIcon {
           Image(nsImage: icon)
             .resizable()
             .interpolation(.high)
             .scaledToFit()
-            .frame(width: 36, height: 36)
+            .frame(width: active ? 42 : 38, height: active ? 42 : 38)
             .shadow(color: .black.opacity(active ? 0.3 : 0), radius: 2, y: 1)
         } else {
           Image(systemName: tool.symbol)
-            .font(.system(size: target.compact ? 22 : 26, weight: active ? .semibold : .regular))
+            .font(.system(size: (compact ? 25 : 29) + (active ? 3 : 0),
+              weight: active ? .bold : .medium))
         }
       }
-      .frame(height: target.compact ? 28 : 32)
+      .frame(height: compact ? 30 : 34)
       Text(tool.rawValue)
-        .font(.system(size: target.compact ? 13 : 15, weight: active ? .semibold : .medium))
+        .font(.system(size: compact ? 14 : 16, weight: active ? .bold : .semibold,
+          design: .rounded))
         .lineLimit(1)
     }
-    .frame(width: target.diameter, height: target.diameter)
-    .modifier(DialSurface(selected: active))
-    .offset(target.offset)
-    .animation(reduceMotion ? nil : .spring(duration: 0.29, bounce: 0.25)) { view in
-      view.offset(active && !reduceMotion ? target.lift : .zero)
+    .offset(sector.labelOffset)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .modifier(DialSurface(shape: sector, selected: active))
+    .animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.28)) { view in
+      view.offset(active && !reduceMotion ? sector.lift : .zero)
     }
     .accessibilityElement(children: .combine)
     .accessibilityLabel(tool.rawValue)
@@ -108,35 +122,31 @@ struct DialFace: View {
   }
 
   private var hubLabel: some View {
-    VStack(spacing: 4) {
+    VStack(spacing: 5) {
       if ring.files.isEmpty {
         Text(hub.detail)
-          .font(.system(size: 29))
-      } else if let fileIcon {
-        Image(nsImage: fileIcon)
-          .resizable()
-          .interpolation(.high)
-          .scaledToFit()
-          .frame(width: 56, height: 56)
+          .font(.system(size: 28, weight: .medium))
+        Text(hub.title)
+          .font(.system(size: 17, weight: .semibold, design: .rounded))
       } else {
-        Image(systemName: "doc.on.doc")
-          .font(.system(size: 32))
-      }
-      Text(hub.title)
-        .font(.system(size: 15, weight: .semibold))
-        .lineLimit(2)
-        .multilineTextAlignment(.center)
-        .truncationMode(.middle)
-      if !ring.files.isEmpty {
+        Image(systemName: ring.files.first?.hasDirectoryPath == true ? "folder" : ring.kind.symbol)
+          .font(.system(size: 23, weight: .medium))
+          .padding(.bottom, 3)
+        Text(hub.title)
+          .font(.system(size: 15, weight: .semibold))
+          .lineLimit(2)
+          .multilineTextAlignment(.center)
+          .truncationMode(.middle)
         Text(hub.detail)
-          .font(.system(size: 13, weight: .medium))
+          .font(.system(size: 14, weight: .medium, design: .rounded))
           .lineLimit(1)
       }
     }
   }
 }
 
-private struct DialSurface: ViewModifier {
+private struct DialSurface<S: Shape>: ViewModifier {
+  let shape: S
   var selected = false
   @Environment(\.self) private var environment
 
@@ -145,22 +155,43 @@ private struct DialSurface: ViewModifier {
     let label = content
       .foregroundStyle(selected ? colors.foreground : Color.primary)
       // The panel never becomes key while dragging. macOS desaturates a glass tint in this case.
-      .background(selected ? colors.background : Color.clear, in: Circle())
+      .background(selected ? colors.background : Color.clear, in: shape)
     if environment.accessibilityReduceTransparency || environment.colorSchemeContrast == .increased {
       label
-        .background(Color(nsColor: .windowBackgroundColor), in: Circle())
-        .overlay(Circle().stroke(.primary, lineWidth: selected ? 2 : 1))
+        .background(Color(nsColor: .windowBackgroundColor), in: shape)
+        .overlay(shape.stroke(.primary, lineWidth: selected ? 2 : 1))
     } else {
-      #if compiler(>=6.2)
-      if #available(macOS 26.0, *) {
-        label.glassEffect(.regular.interactive(), in: Circle())
-      } else {
-        label.background(.regularMaterial, in: Circle())
-      }
-      #else
-      label.background(.regularMaterial, in: Circle())
-      #endif
+      translucent(label)
     }
+  }
+
+  @ViewBuilder
+  private func translucent(_ content: some View) -> some View {
+    #if compiler(>=6.2)
+    if #available(macOS 26.0, *) {
+      let backing = environment.colorScheme == .light
+        ? Color.white.opacity(0.46) : Color.black.opacity(0.58)
+      let edge = LinearGradient(
+        colors: [.white.opacity(0.95), .white.opacity(selected ? 0.62 : 0.27),
+          .white.opacity(selected ? 0.4 : 0.12), .white.opacity(0.68)],
+        startPoint: .top, endPoint: .bottom)
+      content
+        .overlay(shape.stroke(edge, lineWidth: selected ? 2 : 1))
+        .glassEffect(.clear.interactive(), in: shape)
+        .background(backing, in: shape)
+    } else {
+      material(content)
+    }
+    #else
+    material(content)
+    #endif
+  }
+
+  private func material(_ content: some View) -> some View {
+    content
+      .background(.regularMaterial, in: shape)
+      .overlay(shape.stroke(selected ? .white : .primary.opacity(0.25),
+        lineWidth: selected ? 2 : 1))
   }
 }
 
@@ -181,6 +212,65 @@ struct DialSelection {
         green: Double(accent.linearGreen * scale), blue: Double(accent.linearBlue * scale))
       foreground = .white
     }
+  }
+}
+
+/// A rounded annular sector with a constant gap between adjacent tools.
+struct DialSector: Shape {
+  private static let radii = 88.0...196.0
+  private static let liftDistance = 10.0
+  private let angle: Double
+  private let halfWidth: Double
+
+  init(ring: Ring, index: Int) {
+    angle = ring.angle(at: index) * .pi / 180
+    halfWidth = .pi / Double(ring.tools.count)
+  }
+
+  var labelOffset: CGSize { offset((Self.radii.lowerBound + Self.radii.upperBound) / 2) }
+  var lift: CGSize { offset(Self.liftDistance) }
+
+  private func offset(_ radius: Double) -> CGSize {
+    CGSize(width: radius * cos(angle), height: radius * sin(angle))
+  }
+
+  func path(in rect: CGRect) -> Path {
+    let inner = Self.radii.lowerBound
+    let outer = Self.radii.upperBound
+    let start = angle - halfWidth
+    let end = angle + halfWidth
+    let corner = 20.0
+    let halfGap = 2.5
+    let center = CGPoint(x: rect.midX, y: rect.midY)
+    // Each corner's center is one corner radius away from both adjacent edges.
+    let outerInset = asin((corner + halfGap) / (outer - corner))
+    let innerInset = asin((corner + halfGap) / (inner + corner))
+    func point(_ angle: Double, _ radius: Double) -> CGPoint {
+      CGPoint(x: center.x + radius * cos(angle), y: center.y + radius * sin(angle))
+    }
+
+    var path = Path()
+    path.addArc(center: center, radius: outer,
+      startAngle: .radians(start + outerInset), endAngle: .radians(end - outerInset),
+      clockwise: false)
+    path.addArc(center: point(end - outerInset, outer - corner), radius: corner,
+      startAngle: .radians(end - outerInset), endAngle: .radians(end + .pi / 2),
+      clockwise: false)
+    path.addArc(center: point(end - innerInset, inner + corner), radius: corner,
+      startAngle: .radians(end + .pi / 2), endAngle: .radians(end - innerInset + .pi),
+      clockwise: false)
+    path.addArc(center: center, radius: inner,
+      startAngle: .radians(end - innerInset), endAngle: .radians(start + innerInset),
+      clockwise: true)
+    path.addArc(center: point(start + innerInset, inner + corner), radius: corner,
+      startAngle: .radians(start + innerInset + .pi), endAngle: .radians(start + 1.5 * .pi),
+      clockwise: false)
+    path.addArc(center: point(start + outerInset, outer - corner), radius: corner,
+      startAngle: .radians(start - .pi / 2), endAngle: .radians(start + outerInset),
+      clockwise: false)
+    path.closeSubpath()
+
+    return path
   }
 }
 #endif
