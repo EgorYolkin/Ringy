@@ -20,6 +20,21 @@ final class InteractionTests: XCTestCase {
     XCTAssertEqual(status.title, "Ringy")
   }
 
+  func testShortcutTogglesOnlyOncePerPress() {
+    var shortcut = QuickToolsShortcut()
+    let keys: NSEvent.ModifierFlags = [.option, .command]
+    func press(_ flags: NSEvent.ModifierFlags, menu: Ring.Kind?) -> QuickToolsShortcut.Action? {
+      shortcut.action(for: flags, mouseDown: false, visibleMenu: menu)
+    }
+    XCTAssertEqual(press(keys, menu: nil), .open)
+    XCTAssertNil(press(keys, menu: .utilities))
+    XCTAssertNil(press([], menu: .utilities))
+    XCTAssertEqual(press(keys, menu: .utilities), .close)
+    XCTAssertNil(press(keys, menu: nil))
+    XCTAssertNil(press(.command, menu: nil))
+    XCTAssertEqual(press(keys, menu: nil), .open)
+  }
+
   func testShortcutDoesNotReopenAfterClickOrDrag() {
     var shortcut = QuickToolsShortcut()
     let keys: NSEvent.ModifierFlags = [.option, .command]
@@ -34,6 +49,15 @@ final class InteractionTests: XCTestCase {
     XCTAssertFalse(shortcut.triggered(by: keys, mouseDown: false))
     XCTAssertFalse(shortcut.triggered(by: .command, mouseDown: false))
     XCTAssertTrue(shortcut.triggered(by: keys, mouseDown: false))
+  }
+
+  func testShortcutLeavesFileMenuAloneUntilKeysAreReleased() {
+    var shortcut = QuickToolsShortcut()
+    let keys: NSEvent.ModifierFlags = [.option, .command]
+    XCTAssertNil(shortcut.action(for: keys, mouseDown: false, visibleMenu: .image))
+    XCTAssertNil(shortcut.action(for: keys, mouseDown: false, visibleMenu: nil))
+    XCTAssertNil(shortcut.action(for: [], mouseDown: false, visibleMenu: nil))
+    XCTAssertEqual(shortcut.action(for: keys, mouseDown: false, visibleMenu: nil), .open)
   }
 
   @MainActor
