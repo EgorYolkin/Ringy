@@ -3,6 +3,8 @@ import AppKit
 import RingCore
 
 struct QuickToolsShortcut {
+  enum Action { case open, close }
+
   private var held = false
 
   mutating func triggered(by flags: NSEvent.ModifierFlags, mouseDown: Bool) -> Bool {
@@ -10,6 +12,17 @@ struct QuickToolsShortcut {
     // Releasing the mouse after a click or drag is not another keyboard shortcut.
     defer { held = chord }
     return chord && !held && !mouseDown && flags.isDisjoint(with: [.shift, .control, .function])
+  }
+
+  mutating func action(
+    for flags: NSEvent.ModifierFlags, mouseDown: Bool, visibleMenu: Ring.Kind?
+  ) -> Action? {
+    guard triggered(by: flags, mouseDown: mouseDown) else { return nil }
+    switch visibleMenu {
+    case nil: return .open
+    case .utilities: return .close
+    default: return nil
+    }
   }
 }
 
@@ -59,7 +72,7 @@ final class MacApp: NSObject, NSApplicationDelegate, NSSharingServiceDelegate {
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     updateStatus()
-    status.button?.toolTip = "Drag a file + Option · Quick Tools: Option + Command"
+    status.button?.toolTip = "Drag a file + Option · Toggle Quick Tools with Option + Command"
     let menu = NSMenu()
     menu.addItem(withTitle: "Quick Tools", action: #selector(quick), keyEquivalent: "").target = self
     menu.addItem(withTitle: "Quit Ringy", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -89,20 +102,30 @@ final class MacApp: NSObject, NSApplicationDelegate, NSSharingServiceDelegate {
     let board = NSPasteboard(name: .drag)
     let down = NSEvent.pressedMouseButtons & 1 != 0
     let flags = NSEvent.modifierFlags
-    if shortcut.triggered(by: flags, mouseDown: down) { quick() }
     if !down { previous = board.changeCount }
-    if panel.isVisible, let dial = panel.contentView as? Dial {
+    let dial = Dial.active(in: panel)
+    switch shortcut.action(for: flags, mouseDown: down, visibleMenu: dial?.ring.kind) {
+    case .open:
+      quick()
+      return
+    case .close:
+      dial?.dismiss()
+      return
+    case nil: break
+    }
+
+    if let dial {
       let point = dial.convert(panel.mouseLocationOutsideOfEventStream, from: nil)
       if dial.ring.files.isEmpty {
         dial.hover(point)
-        if down && !dial.bounds.contains(point) { panel.orderOut(nil) }
+        if down && !dial.bounds.contains(point) { dial.dismiss() }
       } else if down {
         releaseTime = nil
       } else {
         // Give AppKit time to deliver the drop before hiding a cancelled drag.
         let now = ProcessInfo.processInfo.systemUptime
         if releaseTime == nil { releaseTime = now }
-        if let releaseTime, now - releaseTime >= 0.15 { panel.orderOut(nil) }
+        if let releaseTime, now - releaseTime >= 0.15 { dial.dismiss() }
       }
     }
     guard down, flags.contains(.option), previous != board.changeCount else { return }
@@ -122,11 +145,10 @@ final class MacApp: NSObject, NSApplicationDelegate, NSSharingServiceDelegate {
 
     releaseTime = nil
     panel.setFrameOrigin(origin)
-    panel.contentView = Dial(ring) { [weak self] tool in
-      self?.panel.orderOut(nil)
+    let dial = Dial(ring) { [weak self] tool in
       DispatchQueue.main.async { self?.execute(tool, ring: ring) }
     }
-    panel.orderFrontRegardless()
+    dial.present(in: panel)
   }
 
   private func report(_ message: String) {
