@@ -59,7 +59,11 @@ swift run Ringy
   `swift run Ringy --preview`.
   Для обычного приложения выполните `bash Packaging/macOS.sh`. Откройте
   `.build/Ringy.app` двойным щелчком. Повторное открытие вызывает Quick Tools.
-  Выход — Quit Ringy в строке меню. Скрипт также создаёт ZIP в `.build`.
+  Выход — Quit Ringy в строке меню.
+  Чтобы собрать ZIP для обоих типов Mac, выполните
+  `bash Packaging/macOS.sh universal`. Для одной архитектуры укажите
+  `arm64` или `x86_64`. Архивы появятся в `.build`. Сборка с указанием
+  архитектуры сохраняет приложение отдельно в `.build/packages/<цель>/`.
   Подпись локальная (ad hoc), без Developer ID и нотариализации.
 - Для Windows нужны Swift 6.2, Visual Studio 2022 с C++20 и Windows SDK с C++/WinRT.
   По реализации щелчок по значку в трее или повторный запуск открывает
