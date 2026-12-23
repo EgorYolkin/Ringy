@@ -39,12 +39,12 @@ final class DialTests: XCTestCase {
       let dial = Dial(ring) { _ in XCTFail("Hover must not perform an action") }
       let center = NSPoint(x: dial.bounds.midX, y: dial.bounds.midY)
       for index in ring.tools.indices {
-        let offset = DialTarget(ring: ring, index: index).offset
+        let offset = DialSector(ring: ring, index: index).labelOffset
         let label = NSPoint(x: center.x + offset.width, y: center.y + offset.height)
         dial.hover(label)
         XCTAssertEqual(dial.selected, index, ring.tools[index].rawValue)
-        // The narrow glass bridge between buttons is never a drop target.
-        let next = DialTarget(ring: ring, index: (index + 1) % ring.tools.count).offset
+        // The seam between sectors must stay inactive, even with one sector lifted.
+        let next = DialSector(ring: ring, index: (index + 1) % ring.tools.count).labelOffset
         let gap = NSPoint(x: center.x + (offset.width + next.width) / 2,
           y: center.y + (offset.height + next.height) / 2)
         dial.hover(gap)
@@ -52,6 +52,30 @@ final class DialTests: XCTestCase {
         dial.hover(center)
         XCTAssertNil(dial.selected)
       }
+    }
+  }
+
+  @MainActor
+  func testQuickToolsFillTheFourQuadrants() {
+    _ = NSApplication.shared
+    let dial = Dial(Ring([])) { _ in XCTFail("Hover must not perform an action") }
+    let center = NSPoint(x: dial.bounds.midX, y: dial.bounds.midY)
+    func hoveredTool(atX x: CGFloat, y: CGFloat) -> Tool? {
+      dial.hover(NSPoint(x: center.x + x, y: center.y + y))
+      return dial.selected.map { dial.ring.tools[$0] }
+    }
+
+    // Both ends of every arc are active, well beyond the icon and its label.
+    let quadrants: [(CGFloat, CGFloat, Tool)] = [
+      (-1, -1, .home), (1, -1, .awake), (-1, 1, .time), (1, 1, .clipboard),
+    ]
+    for (x, y, tool) in quadrants {
+      XCTAssertEqual(hoveredTool(atX: x * 12, y: y * 140), tool)
+      XCTAssertEqual(hoveredTool(atX: x * 140, y: y * 12), tool)
+      XCTAssertNil(hoveredTool(atX: x * 140, y: 0))
+      XCTAssertNil(hoveredTool(atX: 0, y: y * 140))
+      XCTAssertNil(hoveredTool(atX: x * 60, y: y * 60))
+      XCTAssertNil(hoveredTool(atX: x * 140, y: y * 140))
     }
   }
 

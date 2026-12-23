@@ -9,35 +9,10 @@ func draggedFiles(_ board: NSPasteboard) -> [URL] {
   return files.map { URL(fileURLWithPath: $0.path) }
 }
 
-/// Shared by the SwiftUI circles and AppKit's hit testing, in flipped coordinates.
-struct DialTarget {
-  let offset: CGSize
-  let lift: CGSize
-  let diameter: CGFloat
-  var compact: Bool { diameter < 110 }
-
-  init(ring: Ring, index: Int) {
-    let angle = ring.angle(at: index) * .pi / 180
-    let radius = 145.0
-    // Leave five points between adjacent hit areas even when the glass joins them.
-    let chord = 2 * radius * sin(.pi / Double(max(2, ring.tools.count)))
-    diameter = min(113, (chord - 5).rounded())
-    offset = CGSize(width: radius * cos(angle), height: radius * sin(angle))
-    lift = CGSize(width: 10 * cos(angle), height: 10 * sin(angle))
-  }
-
-  func contains(_ point: NSPoint, lifted: Bool) -> Bool {
-    let x = point.x - offset.width
-    let y = point.y - offset.height
-    // Keep the original target active while the highlighted button moves outward.
-    return hypot(x, y) <= diameter / 2
-      || (lifted && hypot(x - lift.width, y - lift.height) <= diameter / 2)
-  }
-}
-
 final class Dial: NSView {
   static let frameSize = NSSize(width: 456, height: 456)
   private let face: NSHostingView<DialFace>
+  private let hitAreas: [Path]
   let ring: Ring
   private let run: (Tool) -> Void
   private var dragChange: Int?
@@ -52,8 +27,11 @@ final class Dial: NSView {
   init(_ ring: Ring, run: @escaping (Tool) -> Void) {
     self.ring = ring
     self.run = run
-    face = NSHostingView(rootView: DialFace(ring: ring))
-    super.init(frame: NSRect(origin: .zero, size: Self.frameSize))
+    let frame = NSRect(origin: .zero, size: Self.frameSize)
+    let content = DialFace(ring: ring)
+    face = NSHostingView(rootView: content)
+    hitAreas = content.targets.map { $0.path(in: frame) }
+    super.init(frame: frame)
     face.frame = bounds
     face.autoresizingMask = [.width, .height]
     addSubview(face)
@@ -83,13 +61,13 @@ final class Dial: NSView {
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
   func hover(_ point: NSPoint) {
-    let offset = NSPoint(x: point.x - bounds.midX, y: point.y - bounds.midY)
-    let targets = face.rootView.targets
-    if let selected, targets[selected].contains(offset,
-      lifted: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) {
-      return
+    // The highlighted sector moves outwards. Keep its original footprint active too.
+    if let selected, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+      let lift = face.rootView.targets[selected].lift
+      let original = NSPoint(x: point.x - lift.width, y: point.y - lift.height)
+      if hitAreas[selected].contains(original) { return }
     }
-    selected = targets.firstIndex { $0.contains(offset, lifted: false) }
+    selected = hitAreas.firstIndex { $0.contains(point) }
   }
 
   override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
